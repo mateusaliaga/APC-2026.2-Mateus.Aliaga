@@ -1,0 +1,73 @@
+# Comparacao do peso amostral entre duas Regioes Administrativas
+# Mateus Aliaga
+
+import pandas as pd
+import numpy as np
+import matplotlib.pyplot as plt
+
+# ---------- as duas regioes comparadas ----------
+RA_A = "Plano Piloto"
+RA_B = "Ceilândia"
+
+# ---------- leitura ----------
+mor = pd.read_csv("moradores.csv", sep=";", decimal=",",
+                  encoding="utf-8-sig", low_memory=False)
+anexo = pd.read_excel("dicionario_de_variaveis_pdad_2024_público.xlsx",
+                      sheet_name="anexo_1")
+
+mor = mor[["localidade", "peso_mor"]].copy()
+
+mor["ra"] = mor["localidade"].map(dict(zip(anexo["Valor"],
+                                           anexo["Descrição do valor"])))
+
+# ---------- o data frame de duas colunas ----------
+peso_a = mor[mor["ra"] == RA_A]["peso_mor"].reset_index(drop=True)
+peso_b = mor[mor["ra"] == RA_B]["peso_mor"].reset_index(drop=True)
+
+dados = pd.DataFrame({RA_A: peso_a, RA_B: peso_b})
+
+print("Primeiras linhas:")
+print(dados.head(10))
+print()
+print("Resumo:")
+print(dados.describe())
+print()
+
+
+# ---------- a curva normal ----------
+def curva_normal(x, media, desvio):
+    # formula da densidade da normal
+    return (1 / (desvio * np.sqrt(2 * np.pi))) * np.exp(-0.5 * ((x - media) / desvio) ** 2)
+
+
+media_a = dados[RA_A].mean()
+desvio_a = dados[RA_A].std()
+media_b = dados[RA_B].mean()
+desvio_b = dados[RA_B].std()
+
+print("%s: media %.1f e desvio padrao %.1f" % (RA_A, media_a, desvio_a))
+print("%s: media %.1f e desvio padrao %.1f" % (RA_B, media_b, desvio_b))
+
+# ---------- o grafico ----------
+plt.figure(figsize=(9, 5))
+
+# density=True deixa o histograma na mesma escala da curva normal
+plt.hist(dados[RA_A].dropna(), bins=30, density=True, alpha=0.5,
+         color="darkred", label=RA_A)
+plt.hist(dados[RA_B].dropna(), bins=30, density=True, alpha=0.5,
+         color="navy", label=RA_B)
+
+# a curva de cada regiao, usando a media e o desvio padrao dela
+x = np.linspace(dados.min().min(), dados.max().max(), 300)
+plt.plot(x, curva_normal(x, media_a, desvio_a), color="darkred", linewidth=2)
+plt.plot(x, curva_normal(x, media_b, desvio_b), color="navy", linewidth=2)
+
+plt.xlabel("Peso amostral do morador")
+plt.ylabel("Densidade")
+plt.title("Distribuição do peso amostral: " + RA_A + " x " + RA_B)
+plt.legend()
+
+plt.savefig("comparacao_peso.pdf")
+plt.close()
+print()
+print("Grafico salvo em comparacao_peso.pdf")
