@@ -31,7 +31,6 @@ MESES = ["janeiro", "fevereiro", "março", "abril", "maio", "junho",
 # ----------escrever numero e data no formato brasileiro ----------
 
 def numero(texto):
-    # no arquivo o decimal e virgula: "1234,56" vira 1234.56
     return float(texto.replace(",", "."))
 
 
