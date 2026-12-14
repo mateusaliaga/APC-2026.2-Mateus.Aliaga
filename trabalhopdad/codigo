@@ -1,0 +1,354 @@
+# Sistema comparativo da PDAD 2024 - Mateus Aliaga
+# Menu de tres opcoes: escolher o tema, escolher as regioes administrativas, fazer o pdf 
+
+import csv
+import datetime
+import matplotlib.pyplot as plt
+
+plt.rcParams["text.parse_math"] = False
+
+AUTOR = "Mateus Aliaga"
+
+
+# ---------- as 36 regioes administrativas do DF ----------
+REGIOES = {
+    5301: "Plano Piloto", 5302: "Gama", 5303: "Taguatinga", 5304: "Brazlândia",
+    5305: "Sobradinho", 5306: "Planaltina", 5307: "Paranoá", 5308: "Núcleo Bandeirante",
+    5309: "Ceilândia", 5310: "Guará", 5311: "Cruzeiro", 5312: "Samambaia",
+    5313: "Santa Maria", 5314: "São Sebastião", 5315: "Recanto das Emas",
+    5316: "Lago Sul", 5317: "Riacho Fundo", 5318: "Lago Norte", 5319: "Candangolândia",
+    5320: "Águas Claras", 5321: "Riacho Fundo II", 5322: "Sudoeste e Octogonal",
+    5323: "Varjão", 5324: "Park Way", 5325: "SCIA", 5326: "Sobradinho II",
+    5327: "Jardim Botânico", 5328: "Itapoã", 5329: "SIA", 5330: "Vicente Pires",
+    5331: "Fercal", 5332: "Sol Nascente / Pôr do Sol", 5333: "Arniqueira",
+    5334: "Arapoanga", 5335: "Água Quente", 5336: "Área Rural",
+}
+
+MESES = ["janeiro", "fevereiro", "março", "abril", "maio", "junho",
+         "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"]
+
+
+# ----------escrever numero e data no formato brasileiro ----------
+
+def numero(texto):
+    return float(texto.replace(",", "."))
+
+
+def dinheiro(valor):
+    texto = "{:,.2f}".format(valor)
+    return "R$ " + texto.replace(",", "@").replace(".", ",").replace("@", ".")
+
+
+def porcento(valor):
+    return ("%.1f" % valor).replace(".", ",") + "%"
+
+
+def escrever_valor(valor, unidade):
+    if unidade == "reais":
+        return dinheiro(valor)
+    return porcento(valor)
+
+
+def data_por_extenso():
+    hoje = datetime.date.today()
+    return "%d de %s de %d" % (hoje.day, MESES[hoje.month - 1], hoje.year)
+
+
+# ---------- ler os arquivos ----------
+
+def ler(nome_do_arquivo, colunas):
+    arquivo = open(nome_do_arquivo, encoding="utf-8-sig")
+    leitor = csv.reader(arquivo, delimiter=";")
+
+    cabecalho = next(leitor)
+    posicoes = []
+    for coluna in colunas:
+        posicoes.append(cabecalho.index(coluna))
+
+    lista = []
+    for linha in leitor:
+        codigo = int(linha[posicoes[0]])
+        if codigo not in REGIOES:
+            continue                      
+        item = [REGIOES[codigo]]
+        for p in posicoes[1:]:
+            item.append(numero(linha[p]))
+        lista.append(item)
+
+    arquivo.close()
+    return lista
+
+
+print("Lendo os arquivos, aguarde...")
+
+# posicoes:  0 regiao  1 idade  2 escolaridade  3 renda
+#            4 peso    5 saude  6 transporte    7 internet
+moradores = ler("moradores.csv", ["localidade", "idade_calculada", "escolaridade",
+                                  "renda_ind", "peso_mor", "G05", "I09_9", "F04"])
+
+# posicoes:  0 regiao  1 rua asfaltada  2 peso
+domicilios = ler("domicilios.csv", ["localidade", "B17_1", "peso_dom"])
+
+for m in moradores:
+    if m[3] == 99999 or m[3] == 88888:
+        m[3] = None
+
+adultos = []
+for m in moradores:
+    if m[1] >= 18:
+        adultos.append(m)
+
+print("Pronto:", len(moradores), "moradores e", len(domicilios), "domicilios.")
+print()
+
+
+# ---------- calcular um numero por regiao ----------
+
+def percentual(dados, coluna, codigos_sim, codigos_validos, coluna_peso):
+    soma_sim = {}
+    soma_total = {}
+
+    for linha in dados:
+        resposta = linha[coluna]
+        if resposta not in codigos_validos:
+            continue                      
+
+        regiao = linha[0]
+        peso = linha[coluna_peso]
+
+        soma_total[regiao] = soma_total.get(regiao, 0) + peso
+        if resposta in codigos_sim:
+            soma_sim[regiao] = soma_sim.get(regiao, 0) + peso
+
+    resultado = {}
+    for regiao in soma_total:
+        resultado[regiao] = 100 * soma_sim.get(regiao, 0) / soma_total[regiao]
+    return resultado
+
+
+def renda_media():
+    soma_renda = {}
+    soma_peso = {}
+
+    for a in adultos:
+        if a[3] is None:
+            continue
+        regiao = a[0]
+        soma_renda[regiao] = soma_renda.get(regiao, 0) + a[3] * a[4]
+        soma_peso[regiao] = soma_peso.get(regiao, 0) + a[4]
+
+    resultado = {}
+    for regiao in soma_peso:
+        resultado[regiao] = soma_renda[regiao] / soma_peso[regiao]
+    return resultado
+
+
+TEMAS = [
+    ["Renda - renda media mensal dos adultos", "reais", "Renda media em reais"],
+    ["Educacao - adultos com ensino superior completo", "porcento", "% dos adultos"],
+    ["Saude - moradores que possuem plano de saude", "porcento", "% dos moradores"],
+    ["Transporte - trabalhadores que usam onibus ou metro", "porcento", "% dos trabalhadores"],
+    ["Tecnologia - moradores que acessaram a internet", "porcento", "% dos moradores"],
+    ["Moradia - domicilios em rua asfaltada", "porcento", "% dos domicilios"],
+]
+
+TODAS = [1, 2, 3, 4, 5, 6, 7, 8]
+
+
+def calcular_tema(tema):
+    if tema == 1:
+        return renda_media()
+    if tema == 2:
+        return percentual(adultos, 2, [7], TODAS, 4)
+    if tema == 3:
+        return percentual(moradores, 5, [1], [1, 2], 4)
+    if tema == 4:
+        return percentual(moradores, 6, [1, 4], TODAS, 4)
+    if tema == 5:
+        return percentual(moradores, 7, [1], [1, 2], 4)
+    return percentual(domicilios, 1, [1], [1, 2], 2)
+
+
+lista_regioes = sorted(REGIOES.values())
+
+
+# ----------o relatorio PDF ----------
+
+def gerar_pdf(tema, regioes):
+    titulo = TEMAS[tema - 1][0]
+    unidade = TEMAS[tema - 1][1]
+    legenda_eixo = TEMAS[tema - 1][2]
+
+    por_regiao = calcular_tema(tema)
+    valores = []
+    for regiao in regioes:
+        valores.append(por_regiao[regiao])
+
+    plt.figure(figsize=(8.27, 11.69))     
+    plt.figtext(0.10, 0.95, "Sistema comparativo da PDAD 2024", fontsize=16, weight="bold")
+    plt.figtext(0.10, 0.92, "Autor: " + AUTOR, fontsize=11)
+    plt.figtext(0.10, 0.895, "Desenvolvido em " + data_por_extenso(), fontsize=11)
+    plt.figtext(0.10, 0.87, "Tema: " + titulo, fontsize=11)
+
+    altura = 0.82
+    plt.figtext(0.10, altura, "Valores comparados:", fontsize=11, weight="bold")
+    altura = altura - 0.025
+    for i in range(len(regioes)):
+        plt.figtext(0.12, altura, regioes[i] + ": " + escrever_valor(valores[i], unidade),
+                    fontsize=10)
+        altura = altura - 0.022
+
+    plt.axes([0.12, 0.13, 0.80, altura - 0.16])
+    plt.bar(regioes, valores, color="darkred")
+
+    for i in range(len(regioes)):
+        plt.text(i, valores[i], escrever_valor(valores[i], unidade),
+                 ha="center", va="bottom", fontsize=8)
+
+    plt.ylabel(legenda_eixo)
+    plt.xticks(rotation=15, fontsize=8)
+    plt.ylim(0, max(valores) * 1.15)
+
+    plt.figtext(0.10, 0.07, "Gráfico 1. " + titulo + ", comparação entre " +
+                str(len(regioes)) + " regiões administrativas do Distrito Federal.",
+                fontsize=9, wrap=True)
+    plt.figtext(0.10, 0.04, "Fonte: PDAD 2024 - Codeplan/IPEDF.", fontsize=8)
+
+    quais = ", ".join(regioes)
+    if len(quais) > 60:
+        quais = str(len(regioes)) + " regioes"
+
+    hoje = datetime.date.today()
+    arquivo = ("Relatorio comparativo - " + quais.replace("/", "-") +
+               " - %02d-%02d-%d.pdf" % (hoje.day, hoje.month, hoje.year))
+
+    plt.savefig(arquivo)
+    plt.close()
+    print()
+    print("Relatorio gerado no diretorio do programa:")
+    print("  ", arquivo)
+    print()
+
+
+# ---------- opcao 1, selecionar o tema ----------
+
+def selecionar_tema():
+    print()
+    print("TEMAS DISPONIVEIS")
+    for i in range(len(TEMAS)):
+        print(i + 1, "-", TEMAS[i][0])    
+    print("0 - Voltar sem escolher")
+    print()
+
+    escolha = input("Numero do tema: ")
+    print()
+
+    if not escolha.isdigit() or int(escolha) > len(TEMAS):
+        print("Opcao invalida.")
+        print()
+        return 0
+
+    tema = int(escolha)
+    if tema > 0:
+        print("Tema selecionado:", TEMAS[tema - 1][0])
+        print()
+    return tema
+
+
+# ---------- opcao 2, selecionar as regioes administrativas ----------
+
+def selecionar_regioes():
+    print()
+    print("REGIOES ADMINISTRATIVAS")
+    for i in range(len(lista_regioes)):
+        print(i + 1, "-", lista_regioes[i])
+    print()
+    print("Escolha uma de cada vez. Digite 0 quando terminar.")
+    print("Sao necessarias pelo menos duas, e nao ha limite maximo.")
+    print()
+
+    escolhidas = []
+    while True:
+        escolha = input("Numero da regiao (0 termina): ")
+
+        if not escolha.isdigit() or int(escolha) > len(lista_regioes):
+            print("   Numero invalido.")
+            continue
+
+        numero_escolhido = int(escolha)
+
+        if numero_escolhido == 0:
+            if len(escolhidas) < 2:
+                print("   Faltam regioes: escolha pelo menos duas.")
+                continue
+            break
+
+        nome = lista_regioes[numero_escolhido - 1]
+        if nome in escolhidas:
+            print("  ", nome, "ja foi escolhida.")
+            continue
+
+        escolhidas.append(nome)
+        print("   Adicionada:", nome, " | total ate agora:", len(escolhidas))
+
+    print()
+    print("Regioes selecionadas:", ", ".join(escolhidas))
+    print()
+    return escolhidas
+
+
+# ---------- o menu principal ----------
+tema_atual = 0
+regioes_atuais = []
+
+while True:
+    print("=" * 58)
+    print("  SISTEMA COMPARATIVO DA PDAD 2024")
+    print("=" * 58)
+
+    if tema_atual == 0:
+        print("  Tema selecionado: nenhum")
+    else:
+        print("  Tema selecionado:", TEMAS[tema_atual - 1][0])
+
+    if len(regioes_atuais) == 0:
+        print("  Regioes selecionadas: nenhuma")
+    else:
+        print("  Regioes selecionadas:", ", ".join(regioes_atuais))
+
+    print("-" * 58)
+    print("1 - Selecionar tema")
+    print("2 - Selecionar regioes administrativas")
+    print("3 - Imprimir relatorio comparativo")
+    print("0 - Sair")
+
+    opcao = input("Escolha: ")
+
+    if opcao == "1":
+        escolhido = selecionar_tema()
+        if escolhido > 0:                 
+            tema_atual = escolhido
+
+    elif opcao == "2":
+        regioes_atuais = selecionar_regioes()
+
+    elif opcao == "3":
+        if tema_atual == 0:
+            print()
+            print("Selecione um tema antes, na opcao 1.")
+            print()
+        elif len(regioes_atuais) < 2:
+            print()
+            print("Selecione pelo menos duas regioes antes, na opcao 2.")
+            print()
+        else:
+            gerar_pdf(tema_atual, regioes_atuais)
+
+    elif opcao == "0":
+        print("Ate mais.")
+        break
+
+    else:
+        print()
+        print("Opcao invalida, digite 1, 2, 3 ou 0.")
+        print()
